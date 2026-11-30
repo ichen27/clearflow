@@ -190,6 +190,12 @@ final class SessionGateTests {
         XCTAssertNil(Polish.accept("   ", original: "hello"))
         XCTAssertEqual(Polish.accept("<transcript>Hello.</transcript>", original: "hello"), "Hello.")
     }
+    func testWorkerEditGuards() {
+        XCTAssertNil(Polish.acceptWorker("Keep port 8081 open.", original: "keep port 8080 open"))
+        XCTAssertNil(Polish.acceptWorker("Deploy today.", original: "do not deploy today"))
+        XCTAssertNil(Polish.acceptWorker("Type approved.", original: "please type output approved"))
+        XCTAssertEqual(Polish.acceptWorker("Do not deploy.", original: "um do not deploy"), "Do not deploy.")
+    }
     func testEndpointRejectsCredentialAndQueryLeakage() {
         XCTAssertEqual(Endpoint.validated("https://example.workers.dev/")?.absoluteString, "https://example.workers.dev")
         XCTAssertNil(Endpoint.validated("http://public.example"))
@@ -217,6 +223,7 @@ final class SessionGateTests {
   tests.testCleanupRemovesDisfluenciesWithoutRewording()
   tests.testCleanupFitsTextAroundTheCursor()
   tests.testPolishRequestUsesMessagesAPIWithFallbackAndLowEffort()
+  tests.testWorkerEditGuards()
   tests.testPolishParsesTextAndRejectsUnsafeReplies()
   if failures > 0 { print("\(failures) failures"); exit(1) }
   print("PASS: session lifecycle, cancellation/stale result, duplicate result, endpoint validation")

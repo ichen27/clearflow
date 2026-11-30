@@ -43,6 +43,34 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("routing and authentication", () => {
+  it("authenticates before opening live inference and requires a WebSocket upgrade", async () => {
+    const url = "https://clearflow.test/v1/listen";
+    expect((await worker.fetch(new Request(url, { headers: { Upgrade: "websocket" } }), env)).status).toBe(401);
+    expect((await worker.fetch(new Request(url, { headers: { Authorization: "Bearer test-only-token" } }), env)).status).toBe(426);
+    expect(ai).not.toHaveBeenCalled();
+  });
+  it("opens live transcription with the recording format and validated language hint", async () => {
+    const pair = new WebSocketPair();
+    const upstream = new Response(null, { status: 101, webSocket: pair[0] });
+    ai.mockResolvedValue(upstream);
+    const res = await worker.fetch(new Request("https://clearflow.test/v1/listen", { headers: {
+      Authorization: "Bearer test-only-token", Upgrade: "websocket", "X-ClearFlow-Hints": btoa('{"language":"en"}'),
+    } }), env);
+    expect(res).toBe(upstream);
+    expect(ai).toHaveBeenCalledWith("@cf/deepgram/nova-3", expect.objectContaining({
+      sample_rate: "16000", encoding: "linear16", language: "en",
+    }), { websocket: true });
+  });
+  it("returns only complete Worker cleanup output", async () => {
+    const send = () => worker.fetch(new Request("https://clearflow.test/v1/polish", {
+      method: "POST", headers: { Authorization: "Bearer test-only-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "um keep port 8080 open" }),
+    }), env);
+    ai.mockResolvedValue({ choices: [{ message: { content: "Keep port 8080 open." }, finish_reason: "stop" }] });
+    expect(await (await send()).json()).toEqual({ text: "Keep port 8080 open." });
+    ai.mockResolvedValue({ choices: [{ message: { content: "Keep port" }, finish_reason: "length" }] });
+    expect((await send()).status).toBe(502);
+  });
   it("returns only service/model health without requiring a token", async () => {
     const { response, body } = await result(new Request("https://clearflow.test/health"));
     expect(response.status).toBe(200);

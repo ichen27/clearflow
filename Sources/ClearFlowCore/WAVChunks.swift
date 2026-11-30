@@ -14,7 +14,7 @@ public struct WAVChunks {
     public let url: URL
     public let count: Int
     public let frames: Int
-    private let dataOffset: UInt64
+    public let dataOffset: UInt64
     private let framesPerChunk: Int
     public init(url: URL) throws {
         self.url = url
