@@ -112,3 +112,7 @@ The app currently transcribes after recording stops. Streaming partials, correct
 ## License
 
 [MIT](LICENSE). Third-party dependencies and model weights retain their own licenses; the model is downloaded separately. No proprietary Wispr code or assets are included.
+
+### Live Nova-3 dictation
+
+Deploy the [transcription Worker](worker/README.md) to your Cloudflare account. In ClearFlow’s Service settings, enter its HTTPS address and private access token, enable **Stream dictation to Nova-3 while recording**, and save. Audio starts going to that service when recording starts. Stopping finalizes the transcript; cancelling cannot retract audio already transmitted. The recorded WAV remains available for the existing upload and recovery paths if streaming fails. For a self-hosted Whisper endpoint, leave streaming off.

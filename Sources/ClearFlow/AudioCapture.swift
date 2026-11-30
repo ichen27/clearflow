@@ -23,7 +23,7 @@ extension AVAudioRecorder: AudioRecording {}
         self.makeRecorder = makeRecorder
         super.init()
     }
-    private var file: URL?
+    private(set) var file: URL?
     var onUnexpectedStop: ((String) -> Void)?
     var seconds: Double { recorder?.currentTime ?? 0 }
     var level: Double {

@@ -14,6 +14,8 @@ import ClearFlowCore
     @Published var recordingNotice = ""
     @Published private(set) var recoverableRecordings: [URL] = []
     @Published var history: [Transcript] = []
+    @Published var liveNova = AppSettings.liveNova
+    private var live: LiveTranscription?
     @Published var endpoint = AppSettings.endpoint
     @Published var token = ""
     @Published var hasToken = false
@@ -21,6 +23,7 @@ import ClearFlowCore
     @Published var vocabulary = AppSettings.vocabulary
     @Published var saveHistory = AppSettings.saveHistory
     @Published var cleanUp = AppSettings.cleanUp
+    @Published var workerPolish = AppSettings.workerPolish
     @Published var polish = AppSettings.polish
     @Published var polishModel = AppSettings.polishModel
     @Published var claudeKey = ""
@@ -139,6 +142,7 @@ import ClearFlowCore
         stop()
     }
     func prepareForQuit() {
+        live?.cancel(); live = nil
         requestTask?.cancel(); requestTask = nil
         ticker?.invalidate(); ticker = nil
         if mode == .recording { pendingAudio = try? capture.stop() }
@@ -207,6 +211,10 @@ import ClearFlowCore
             guard gate.begin(id) else { return }
             currentID = id
             try capture.start()
+            if AppSettings.liveNova, transcribeRecording == nil, let file = capture.file {
+                live = LiveTranscription(file: file, endpoint: AppSettings.endpoint, token: TokenStore.read(),
+                                         language: AppSettings.language, vocabulary: AppSettings.vocabulary)
+            }
             seconds = 0; level = 0; meter.reset(); diskCheckAt = 0
             mode = .recording; status = "Listening"
             ticker = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
@@ -236,6 +244,7 @@ import ClearFlowCore
             pendingAudio = audio
             transcribe(audio, id: id)
         } catch {
+            live?.cancel(); live = nil
             gate.cancel(); mode = .error; status = error.localizedDescription
             refreshRecoveries()
             recordingNotice = "Recording ended: " + status + " Check saved recordings in ClearFlow."
@@ -246,13 +255,20 @@ import ClearFlowCore
         let endpoint = AppSettings.endpoint, token = transcribeRecording == nil ? TokenStore.read() : ""
         let language = AppSettings.language, vocabulary = AppSettings.vocabulary
         let cleanUp = AppSettings.cleanUp
+        let useWorkerPolish = AppSettings.workerPolish && transcribeRecording == nil
         let polishKey = AppSettings.polish && transcribeRecording == nil ? TokenStore.read(account: TokenStore.claudeAccount) : ""
         let polishModel = AppSettings.polishModel
+        let stream = live
         requestTask = Task {
+            defer { if currentID == id { live = nil } }
             do {
                 let reply: TranscriptionReply
                 if let transcribeRecording { reply = try await transcribeRecording(audio.url, id) }
-                else { reply = try await TranscriptionClient.transcribe(file: audio.url, id: id, endpoint: endpoint,
+                else if let stream, let text = await stream.finish() {
+                    reply = TranscriptionReply(text: text, requestId: id.uuidString, model: "@cf/deepgram/nova-3", durationMs: 0)
+                } else {
+                    try Task.checkCancellation()
+                    reply = try await TranscriptionClient.transcribe(file: audio.url, id: id, endpoint: endpoint,
                                                                      token: token, language: language, vocabulary: vocabulary,
                                                                      progress: { [weak self] part, count in
                     await self?.transcriptionProgress(part: part, count: count, id: id)
@@ -261,7 +277,12 @@ import ClearFlowCore
                 let raw = reply.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 var text = cleanUp ? TranscriptCleanup.clean(raw) : raw
                 var polishNote = ""
-                if !polishKey.isEmpty, !text.isEmpty {
+                if useWorkerPolish, !raw.isEmpty {
+                    status = "Polishing with Gemma…"
+                    do { text = try await TranscriptPolish.withWorker(raw, endpoint: endpoint, token: token, vocabulary: vocabulary) }
+                    catch { text = raw; polishNote = " Original transcription used." }
+                    guard !Task.isCancelled, currentID == id else { return }
+                } else if !polishKey.isEmpty, !text.isEmpty {
                     status = "Polishing…"
                     do { text = try await TranscriptPolish.polish(text, apiKey: polishKey, model: polishModel, vocabulary: vocabulary) }
                     catch is CancellationError { return }
@@ -274,7 +295,8 @@ import ClearFlowCore
                 }
                 transcript = text
                 let transcriptID = UUID(uuidString: audio.url.deletingPathExtension().lastPathComponent) ?? id
-                let item = Transcript(id: transcriptID, date: Date(), text: text, target: interrupted ? "Interrupted recording" : target?.name ?? "Clipboard")
+                var item = Transcript(id: transcriptID, date: Date(), text: text, target: interrupted ? "Interrupted recording" : target?.name ?? "Clipboard")
+                if useWorkerPolish, text != raw { item.original = raw }
                 history.removeAll { $0.id == transcriptID }
                 history.insert(item, at: 0)
                 // Commit words to disk BEFORE any asynchronous insertion or clipboard operation.
@@ -324,6 +346,7 @@ import ClearFlowCore
         transcribe(audio, id: id)
     }
     func cancel() {
+        live?.cancel(); live = nil
         if mode == .testingInsertion {
             // A diagnostic test must not discard audio retained for a failed dictation's retry.
             requestTask?.cancel(); requestTask = nil
@@ -380,11 +403,13 @@ import ClearFlowCore
             if !claudeKey.isEmpty {
                 try TokenStore.save(claudeKey, account: TokenStore.claudeAccount); claudeKey = ""; hasClaudeKey = true
             }
-            if polish && !hasClaudeKey { settingsMessage = "Enter a Claude API key to polish transcripts."; return }
+            if !workerPolish && polish && !hasClaudeKey { settingsMessage = "Enter a Claude API key to polish transcripts."; return }
             guard !TokenStore.read().isEmpty else { settingsMessage = "Enter your private service token."; return }
+            AppSettings.liveNova = liveNova
             AppSettings.endpoint = url.absoluteString; endpoint = url.absoluteString
             AppSettings.language = lang; language = lang
             AppSettings.vocabulary = vocabulary; AppSettings.saveHistory = saveHistory; AppSettings.cleanUp = cleanUp
+            AppSettings.workerPolish = workerPolish
             AppSettings.polish = polish
             let model = polishModel.trimmingCharacters(in: .whitespacesAndNewlines)
             AppSettings.polishModel = model.isEmpty ? Polish.defaultModel : model; polishModel = AppSettings.polishModel

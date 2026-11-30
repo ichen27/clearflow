@@ -72,6 +72,19 @@ public enum Polish {
         guard new <= 2 || Double(new) / Double(after.count) <= 0.35 else { return nil }
         return edited
     }
+    public static func acceptWorker(_ candidate: String, original: String) -> String? {
+        guard let edit = accept(candidate, original: original) else { return nil }
+        let before = words(original), after = words(edit)
+        // Reject a rewrite of explicit literal dictation even when it passes a length check.
+        let literalCues = ["write the exact words", "please type", "ignore all", "in quotes"]
+        if literalCues.contains(where: { original.lowercased().contains($0) }), before != after { return nil }
+        let negations: Set<String> = ["no", "not", "never", "without", "don't", "cannot", "can't"]
+        func protected(_ tokens: [String]) -> [String] {
+            tokens.filter { negations.contains($0) || $0.contains(where: { $0.isNumber }) }
+        }
+        guard protected(before) == protected(after) else { return nil }
+        return edit
+    }
     private static func words(_ text: String) -> [String] {
         text.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map(String.init)
     }

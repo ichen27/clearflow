@@ -64,3 +64,7 @@ The app owns recording, cancellation, retry, and paste behavior. Cancelling the 
 - [Workers runtime testing](https://developers.cloudflare.com/workers/testing/vitest-integration/write-your-first-test/)
 - [Rate-limiter behavior](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 - [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/)
+
+Authenticated clients can upgrade `GET /v1/listen` to a WebSocket. Send binary mono little-endian 16-bit PCM at 16 kHz. Optional `X-ClearFlow-Hints` is base64-encoded UTF-8 JSON with the same language and vocabulary fields as the upload API. End with a text frame containing `{"type":"CloseStream"}`. Accumulate final Results events and wait for Metadata before accepting the transcript. The native client retries the complete WAV through the configured endpoint if the stream fails or returns incomplete audio coverage.
+
+Authenticated `POST /v1/polish` accepts JSON with `text` (up to 6,000 characters) and optional `vocabulary` (up to 1,000 characters). It returns `{"text":"…"}` for a complete Gemma 4 edit. Enable **Polish with Gemma on your Worker** in the app to use it. The app checks the edit, retains the raw wording in history when an edit is accepted and uses the original on failure.

@@ -12,6 +12,10 @@ struct AppSettings {
         get { defaults.string(forKey: "endpoint") ?? (Bundle.main.object(forInfoDictionaryKey: "ClearFlowEndpoint") as? String ?? "http://127.0.0.1:8768") }
         set { defaults.set(newValue, forKey: "endpoint") }
     }
+    static var liveNova: Bool {
+        get { defaults.bool(forKey: "liveNova") }
+        set { defaults.set(newValue, forKey: "liveNova") }
+    }
     static var vocabulary: String {
         get { defaults.string(forKey: "vocabulary") ?? "" }
         set { defaults.set(newValue, forKey: "vocabulary") }
@@ -23,6 +27,10 @@ struct AppSettings {
     static var cleanUp: Bool {
         get { defaults.object(forKey: "cleanUpTranscripts") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "cleanUpTranscripts") }
+    }
+    static var workerPolish: Bool {
+        get { defaults.bool(forKey: "workerPolish") }
+        set { defaults.set(newValue, forKey: "workerPolish") }
     }
     static var polish: Bool {
         get { defaults.bool(forKey: "polishWithClaude") }
@@ -76,6 +84,7 @@ struct Transcript: Identifiable, Codable {
     let date: Date
     let text: String
     let target: String
+    var original: String? = nil
 }
 
 enum HistoryStore {

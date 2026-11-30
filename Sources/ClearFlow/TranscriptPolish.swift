@@ -13,6 +13,22 @@ enum TranscriptPolish {
         config.urlCache = nil
         return URLSession(configuration: config, delegate: NoRedirectDelegate.shared, delegateQueue: nil)
     }()
+    static func withWorker(_ text: String, endpoint: String, token: String, vocabulary: String) async throws -> String {
+        guard let base = Endpoint.validated(endpoint), text.utf16.count <= 6000 else { throw Polish.Failure.rejected }
+        var request = URLRequest(url: base.appendingPathComponent("v1/polish"))
+        request.timeoutInterval = 3
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONEncoder().encode(["text": text, "vocabulary": vocabulary])
+        let (data, response) = try await session.data(for: request)
+        struct Edit: Decodable { let text: String }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Polish.Failure.invalidResponse }
+        let candidate = try JSONDecoder().decode(Edit.self, from: data).text
+        guard let result = Polish.acceptWorker(candidate, original: text) else { throw Polish.Failure.rejected }
+        return result
+    }
+
     static func polish(_ text: String, apiKey: String, model: String, vocabulary: String) async throws -> String {
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
